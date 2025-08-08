@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pong Bomb Edition</title>
+<style>
+    body { margin:0; background:black; overflow:hidden; }
+    canvas { display:block; margin:auto; background:#111; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = 800;
+canvas.height = 500;
+
+let paddleHeight = 80;
+let paddleWidth = 12;
+
+let leftPaddle = { x: 20, y: canvas.height/2 - paddleHeight/2, dy: 0, health: 3 };
+let rightPaddle = { x: canvas.width - 32, y: canvas.height/2 - paddleHeight/2, dy: 0, health: 3 };
+
+let ball = { x: canvas.width/2, y: canvas.height/2, radius: 8, speedX: 4, speedY: 3, isBomb: false, sizeMultiplier: 1 };
+
+let score = { left: 0, right: 0 };
+let particles = [];
+
+function drawPaddle(paddle, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(paddle.x, paddle.y, paddleWidth, paddleHeight);
+}
+
+function drawBall() {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.radius * ball.sizeMultiplier, 0, Math.PI*2);
+    if (ball.isBomb) {
+        ctx.fillStyle = "red";
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = "red";
+    } else {
+        ctx.fillStyle = "white";
+        ctx.shadowBlur = 0;
+    }
+    ctx.fill();
+    ctx.closePath();
+}
+
+function drawScore() {
+    ctx.fillStyle = "white";
+    ctx.font = "20px Arial";
+    ctx.fillText(`P1: ${score.left} (HP:${leftPaddle.health})`, 50, 30);
+    ctx.fillText(`P2: ${score.right} (HP:${rightPaddle.health})`, canvas.width - 200, 30);
+}
+
+function updatePaddles() {
+    leftPaddle.y += leftPaddle.dy;
+    rightPaddle.y += rightPaddle.dy;
+    leftPaddle.y = Math.max(0, Math.min(canvas.height - paddleHeight, leftPaddle.y));
+    rightPaddle.y = Math.max(0, Math.min(canvas.height - paddleHeight, rightPaddle.y));
+}
+
+function updateBall() {
+    ball.x += ball.speedX;
+    ball.y += ball.speedY;
+
+    // Wall bounce
+    if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+        ball.speedY *= -1;
+    }
+
+    // Left paddle collision
+    if (ball.x - ball.radius < leftPaddle.x + paddleWidth &&
+        ball.y > leftPaddle.y && ball.y < leftPaddle.y + paddleHeight) {
+        if (ball.isBomb) {
+            leftPaddle.health--;
+            createExplosion(ball.x, ball.y);
+            resetBallAfterBomb("left");
+        } else {
+            ball.speedX *= -1;
+        }
+    }
+
+    // Right paddle collision
+    if (ball.x + ball.radius > rightPaddle.x &&
+        ball.y > rightPaddle.y && ball.y < rightPaddle.y + paddleHeight) {
+        if (ball.isBomb) {
+            rightPaddle.health--;
+            createExplosion(ball.x, ball.y);
+            resetBallAfterBomb("right");
+        } else {
+            ball.speedX *= -1;
+        }
+    }
+
+    // Score logic when ball passes
+    if (ball.x < 0) {
+        score.right++;
+        resetBall();
+    } else if (ball.x > canvas.width) {
+        score.left++;
+        resetBall();
+    }
+
+    // Randomly turn ball into bomb
+    if (!ball.isBomb && Math.random() < 0.002) {
+        ball.isBomb = true;
+        ball.sizeMultiplier = 1.5;
+    }
+
+    // Check if paddle health is 0
+    if (leftPaddle.health <= 0) {
+        score.right++;
+        leftPaddle.health = 3;
+        resetBall();
+    }
+    if (rightPaddle.health <= 0) {
+        score.left++;
+        rightPaddle.health = 3;
+        resetBall();
+    }
+}
+
+function resetBall() {
+    ball.x = canvas.width/2;
+    ball.y = canvas.height/2;
+    ball.speedX = (Math.random() > 0.5 ? 4 : -4);
+    ball.speedY = (Math.random() > 0.5 ? 3 : -3);
+    ball.isBomb = false;
+    ball.sizeMultiplier = 1;
+}
+
+function resetBallAfterBomb(side) {
+    if (side === "left" && ball.speedX < 0) {
+        resetBall();
+        ball.speedX = -4;
+    } else if (side === "right" && ball.speedX > 0) {
+        resetBall();
+        ball.speedX = 4;
+    }
+}
+
+function createExplosion(x, y) {
+    for (let i = 0; i < 30; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            radius: Math.random() * 4 + 2,
+            speedX: (Math.random() - 0.5) * 6,
+            speedY: (Math.random() - 0.5) * 6,
+            alpha: 1
+        });
+    }
+}
+
+function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.speedX;
+        p.y += p.speedY;
+        p.alpha -= 0.02;
+        if (p.alpha <= 0) {
+            particles.splice(i, 1);
+        }
+    }
+}
+
+function drawParticles() {
+    for (let p of particles) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(255, 0, 0, ${p.alpha})`;
+        ctx.fill();
+    }
+}
+
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    updatePaddles();
+    updateBall();
+    updateParticles();
+    drawScore();
+    drawPaddle(leftPaddle, "cyan");
+    drawPaddle(rightPaddle, "yellow");
+    drawBall();
+    drawParticles();
+    requestAnimationFrame(gameLoop);
+}
+
+// Controls
+document.addEventListener("keydown", e => {
+    if (e.key === "w") leftPaddle.dy = -6;
+    if (e.key === "s") leftPaddle.dy = 6;
+    if (e.key === "ArrowUp") rightPaddle.dy = -6;
+    if (e.key === "ArrowDown") rightPaddle.dy = 6;
+});
+document.addEventListener("keyup", e => {
+    if (e.key === "w" || e.key === "s") leftPaddle.dy = 0;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") rightPaddle.dy = 0;
+});
+
+gameLoop();
+</script>
+</body>
+</html>
